@@ -19,6 +19,9 @@ class User extends Authenticatable implements FilamentUser
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** مقدار پیش‌فرض روی خود مدل هم هست تا حساب تازه‌ساخته‌شده هرگز بدون نقش یا وضعیت نماند */
+    protected $attributes = ['role' => 'sales', 'active' => true];
+
     protected function casts(): array
     {
         return [
@@ -31,7 +34,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->active;
+        return (bool) $this->active;
     }
 
     public function isRole(Role ...$roles): bool
