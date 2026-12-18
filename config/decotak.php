@@ -13,6 +13,8 @@ return [
             'wh' => ['id' => env('SMSIR_TPL_WH'), 'params' => ['NAME', 'CODE']],
             'ready' => ['id' => env('SMSIR_TPL_READY'), 'params' => ['NAME', 'CODE']],
             'thanks' => ['id' => env('SMSIR_TPL_THANKS'), 'params' => ['NAME']],
+            // کد ورود کارکنان: شناسه‌ی قالب تأییدشده در پنل پیامکی (متغیرها: NAME و CODE)
+            'staff_login' => ['id' => env('SMSIR_TPL_STAFF_LOGIN'), 'params' => ['NAME', 'CODE']],
         ],
         // متن پیش‌فرض رویدادها (همان متن‌های سایت)
         'events' => [
@@ -20,6 +22,7 @@ return [
             'wh' => 'Decotak: #NAME# عزیز، محصول شما تأیید کیفی شد و آماده ارسال است. کد سفارش: #CODE#',
             'ready' => 'Decotak: #NAME# عزیز، سفارش #CODE# آماده تحویل است.',
             'thanks' => 'Decotak: #NAME# عزیز، از انتخاب شما سپاسگزاریم.',
+            'staff_login' => "#NAME# عزیز خسته نباشید\n#CODE# کد ورود به پنل مدیریت خدمت شما\nاین کد محرمانه و غیر قابل اشتراک گذاریست\nدکوتاک",
             'qc_rejected' => 'کنترل کیفیت سفارش #CODE# رد شد.',
             'low_stock' => 'موجودی #CODE# رو به اتمام است.',
         ],

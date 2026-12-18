@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  * چرخه‌ی ۸ مرحله‌ای سفارش. همه‌ی قواعد دسترسی اینجا روی سرور اعمال می‌شود (نه فقط مخفی کردن دکمه).
  *  - مدیر فروش: فقط تأیید سفارش خودش (ثبت ← تأیید)
  *  - مدیر تولید: مراحل تأیید تا انبار برای سفارش‌های سپرده‌شده به خودش
- *  - مدیر کل و کارخانه: همه‌ی مراحل
+ *  - مدیر کل و مدیریت حسابداری: همه‌ی مراحل
+ *  - مسئول کنترل کیفیت (مرحله ۳)، انباردار (مراحل ۴ و ۵)، مسئول ارسال (مراحل ۵ و ۶): فقط بازه‌ی خودشان
  * عبور از کنترل کیفیت فقط با «تأیید کیفی» ممکن است و بسته‌بندی بدون آن شروع نمی‌شود.
  */
 class OrderWorkflow
@@ -27,6 +28,9 @@ class OrderWorkflow
             Role::Admin, Role::Factory => OrderStatus::Delivered->value,
             Role::Production => OrderStatus::Warehouse->value,
             Role::Sales => OrderStatus::Confirmed->value,
+            Role::Qc => OrderStatus::Packaging->value,
+            Role::Warehouse => OrderStatus::Warehouse->value,
+            Role::Shipping => OrderStatus::Delivered->value,
             default => -1,
         };
     }
@@ -37,6 +41,7 @@ class OrderWorkflow
             Role::Admin, Role::Factory => true,
             Role::Sales => $o->sales_user_id === $u->id,
             Role::Production => $o->production_user_id === $u->id,
+            Role::Qc, Role::Warehouse, Role::Shipping => $o->status->value >= $u->role->stageWindow()[0] && $o->status->value <= $u->role->stageWindow()[1],
             default => false,
         };
     }
@@ -70,7 +75,7 @@ class OrderWorkflow
             if ($o->status !== OrderStatus::QualityControl) {
                 throw new DomainException('این سفارش در مرحله‌ی کنترل کیفیت نیست.');
             }
-            if (! self::canTouch($o, $user) || ! in_array($user->role, [Role::Admin, Role::Factory, Role::Production], true)) {
+            if (! self::canTouch($o, $user) || ! in_array($user->role, [Role::Admin, Role::Factory, Role::Production, Role::Qc], true)) {
                 throw new DomainException('شما اجازه‌ی تأیید کیفی ندارید.');
             }
             $o->qc_approved_at = now();
@@ -89,7 +94,7 @@ class OrderWorkflow
             if ($o->status !== OrderStatus::QualityControl) {
                 throw new DomainException('این سفارش در مرحله‌ی کنترل کیفیت نیست.');
             }
-            if (! self::canTouch($o, $user) || ! in_array($user->role, [Role::Admin, Role::Factory, Role::Production], true)) {
+            if (! self::canTouch($o, $user) || ! in_array($user->role, [Role::Admin, Role::Factory, Role::Production, Role::Qc], true)) {
                 throw new DomainException('شما اجازه‌ی رد کنترل کیفیت را ندارید.');
             }
             $o->qc_approved_at = null;

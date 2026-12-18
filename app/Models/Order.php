@@ -75,6 +75,7 @@ class Order extends Model
             Role::Admin, Role::Factory => $q,
             Role::Sales => $q->where('sales_user_id', $u->id),
             Role::Production => $q->where('production_user_id', $u->id),
+            Role::Qc, Role::Warehouse, Role::Shipping => $q->whereBetween('status', $u->role->stageWindow()),
             default => $q->whereRaw('1 = 0'),
         };
     }

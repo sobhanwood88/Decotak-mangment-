@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Filament\Resources\UserResource\Pages;
 use App\Filament\Support\GuardedResource;
 use App\Models\User;
+use App\Services\SmsService;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -54,9 +55,19 @@ class UserResource extends GuardedResource
         return $schema->components([
             Section::make('حساب کارمند')->columns(2)->schema([
                 TextInput::make('name')->label('نام و نام خانوادگی')->required()->maxLength(120),
-                TextInput::make('email')->label('نام کاربری (ایمیل)')->email()->required()->unique(ignoreRecord: true)
-                    ->helperText('برای ورود به پنل. می‌تواند ایمیل ساختگی مثل sales1@decotak.com باشد.'),
-                TextInput::make('phone')->label('موبایل')->tel()->maxLength(15),
+                TextInput::make('phone')->label('شماره‌ی موبایل (نام کاربری ورود)')->tel()->required()->maxLength(15)
+                    ->extraInputAttributes(['dir' => 'ltr'])
+                    ->dehydrateStateUsing(fn ($state) => SmsService::normalize($state))
+                    ->rule(fn (?Model $record) => function (string $attribute, $value, \Closure $fail) use ($record) {
+                        $n = SmsService::normalize((string) $value);
+                        if (! $n) {
+                            $fail('شماره‌ی موبایل معتبر نیست (مثل ۰۹۱۲۱۲۳۴۵۶۷).');
+                        } elseif (User::where('phone', $n)->when($record, fn ($q) => $q->whereKeyNot($record->getKey()))->exists()) {
+                            $fail('این شماره برای کارمند دیگری ثبت شده است.');
+                        }
+                    })
+                    ->helperText('ورود با همین شماره است. در اولین ورود، کد تأیید به این شماره پیامک می‌شود.'),
+                TextInput::make('email')->label('ایمیل (اختیاری)')->email()->nullable()->unique(ignoreRecord: true),
                 Select::make('role')->label('نقش و سطح دسترسی')->options(Role::class)->required(),
                 TextInput::make('password')->label('رمز عبور')->password()->revealable()
                     ->required(fn (string $operation) => $operation === 'create')
@@ -73,9 +84,9 @@ class UserResource extends GuardedResource
     {
         return $table->columns([
             TextColumn::make('name')->label('نام')->searchable(),
-            TextColumn::make('email')->label('نام کاربری')->searchable(),
+            TextColumn::make('phone')->label('موبایل (نام کاربری)')->searchable(),
             TextColumn::make('role')->label('نقش')->badge(),
-            TextColumn::make('phone')->label('موبایل'),
+            IconColumn::make('phone_verified_at')->label('موبایل تأییدشده')->boolean()->state(fn (User $r) => (bool) $r->phone_verified_at),
             IconColumn::make('active')->label('فعال')->boolean(),
         ])->recordActions([EditAction::make()])
             ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()])]);

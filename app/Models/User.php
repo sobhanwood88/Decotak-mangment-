@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role', 'phone', 'active'])]
+#[Fillable(['name', 'email', 'password', 'role', 'phone', 'phone_verified_at', 'active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser
 {
@@ -26,10 +26,33 @@ class User extends Authenticatable implements FilamentUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => Role::class,
             'active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // با عوض‌شدن موبایل، تأیید پیامکی قبلی باطل می‌شود و ورود بعدی دوباره کد می‌خواهد
+        static::updating(function (self $u) {
+            if ($u->isDirty('phone') && ! $u->isDirty('phone_verified_at')) {
+                $u->phone_verified_at = null;
+            }
+        });
+    }
+
+    /** کاربر با موبایل (یا برای حساب‌های قدیمی بدون موبایل، با ایمیل) */
+    public static function findForLogin(string $identifier): ?self
+    {
+        $identifier = trim($identifier);
+        if (str_contains($identifier, '@')) {
+            return static::where('email', $identifier)->first();
+        }
+        $phone = \App\Services\SmsService::normalize($identifier);
+
+        return $phone ? static::where('phone', $phone)->first() : null;
     }
 
     public function canAccessPanel(Panel $panel): bool
