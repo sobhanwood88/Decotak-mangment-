@@ -33,6 +33,15 @@ class PanelAccessTest extends TestCase
         return User::create(['name' => "کارمند $n", 'email' => "p$n@t.test", 'password' => 'secret-pass-1', 'role' => $role]);
     }
 
+    /** ورود تازه: نشست و گارد قبلی پاک می‌شود تا کاربر قبلی روی کاربر بعدی اثر نگذارد */
+    private function as(User $u): static
+    {
+        $this->flushSession();
+        auth()->forgetGuards();
+
+        return $this->actingAs($u);
+    }
+
     /** مسیر ← نقش‌هایی که باید ۲۰۰ بگیرند (بقیه ۴۰۳) */
     private function matrix(): array
     {
@@ -54,7 +63,7 @@ class PanelAccessTest extends TestCase
     {
         foreach ($this->matrix() as $url => $allowed) {
             foreach (Role::cases() as $role) {
-                $this->actingAs($this->user($role));
+                $this->as($this->user($role));
                 $status = $this->get($url)->getStatusCode();
                 in_array($role, $allowed, true)
                     ? $this->assertSame(200, $status, "{$role->value} باید به $url برسد")
@@ -66,7 +75,7 @@ class PanelAccessTest extends TestCase
     public function test_dashboard_works_for_every_role(): void
     {
         foreach (Role::cases() as $role) {
-            $this->actingAs($this->user($role))->get('/')->assertOk();
+            $this->as($this->user($role))->get('/')->assertOk();
         }
     }
 
@@ -90,10 +99,10 @@ class PanelAccessTest extends TestCase
             'status' => OrderStatus::Production, 'total' => 7777777, 'subtotal' => 7777777]);
         $o->items()->create(['name' => 'تخت دو نفره', 'qty' => 1, 'unit_price' => 7777777]);
 
-        $this->actingAs($prod)->get('/production')->assertOk()
+        $this->as($prod)->get('/production')->assertOk()
             ->assertSee('DT-1')->assertSee('تخت دو نفره')
             ->assertDontSee('۷٬۷۷۷٬۷۷۷')->assertDontSee('7777777')->assertDontSee('تومان');
-        $this->actingAs($prod)->get('/')->assertOk()->assertDontSee('۷٬۷۷۷٬۷۷۷');
+        $this->as($prod)->get('/')->assertOk()->assertDontSee('۷٬۷۷۷٬۷۷۷');
     }
 
     public function test_sales_form_creates_order_assigned_to_self_with_totals(): void
