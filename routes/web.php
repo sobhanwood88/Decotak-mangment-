@@ -1,7 +1,3 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
-Route::get('/', function () {
-    return view('welcome');
-});
+// پنل Filament روی ریشه‌ی panel.decotak.com است؛ مسیر دیگری لازم نیست.
