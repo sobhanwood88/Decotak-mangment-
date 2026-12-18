@@ -40,7 +40,9 @@ class CoreRulesTest extends TestCase
 
     private function order(array $over = []): Order
     {
-        $c = Customer::create(['name' => 'مشتری', 'phone' => '09123456789']);
+        static $k = 0;
+        $k++;
+        $c = Customer::create(['name' => 'مشتری', 'phone' => '0912345' . str_pad((string) $k, 4, '0', STR_PAD_LEFT)]);
 
         return Order::create($over + [
             'number' => Order::nextNumber(), 'source' => OrderSource::Showroom, 'customer_id' => $c->id,
