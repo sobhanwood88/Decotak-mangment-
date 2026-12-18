@@ -75,3 +75,15 @@ cp .env.example .env && php artisan key:generate
 php artisan test
 ```
 هر push در GitHub تست‌ها را اجرا می‌کند (workflow **ci**).
+
+---
+
+## انتقال داده‌ی سایت به پنل (فقط خواندن، بدون تغییر در سایت)
+
+فایل اطلاعات سایت (`decotak-data/db.json`) فقط **خوانده** می‌شود. اجرای دوباره بی‌خطر است و چیزی تکراری ساخته نمی‌شود.
+
+با Cron Job (یک‌بار، بعد حذف کنید). اول آزمایشی:
+```
+cd /home/decotakc/panel.decotak.com && /usr/local/bin/php artisan decotak:import-site --dry-run > import.log 2>&1
+```
+اگر گزارش درست بود، همان فرمان را بدون `--dry-run` اجرا کنید. اگر فایل پیدا نشد، `--path=/home/decotakc/decotak-data/db.json` را اضافه کنید.
