@@ -102,6 +102,7 @@ class StaffLoginTest extends TestCase
 
     public function test_otp_limits_and_log_hides_code(): void
     {
+        config(['decotak.sms.templates.staff_login.id' => 777]);
         Http::fake(['api.sms.ir/*' => Http::response(['status' => 1])]);
         $u = $this->staff();
         $this->assertNull(OtpService::send($u));

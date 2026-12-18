@@ -49,11 +49,14 @@ class PanelAccessTest extends TestCase
         $f = Role::Factory;
         $s = Role::Sales;
         $p = Role::Production;
+        $q = Role::Qc;
+        $w = Role::Warehouse;
+        $h = Role::Shipping;
 
         return [
             '/orders' => [$a, $f, $s], '/customers' => [$a, $f, $s], '/products' => [$a, $f, $s],
             '/product-categories' => [$a, $f, $s], '/sms-logs' => [$a, $f, $s],
-            '/production' => [$a, $f, $p], '/stock' => [$a, $f, $p], '/materials' => [$a, $f, $p], '/stock-movements' => [$a, $f, $p],
+            '/production' => [$a, $f, $p, $q, $w, $h], '/stock' => [$a, $f, $p, $w], '/materials' => [$a, $f, $p, $w], '/stock-movements' => [$a, $f, $p, $w],
             '/expenses' => [$a, $f], '/ledger-entries' => [$a, $f], '/accounting-report' => [$a, $f],
             '/users' => [$a], '/activity-logs' => [$a],
         ];
