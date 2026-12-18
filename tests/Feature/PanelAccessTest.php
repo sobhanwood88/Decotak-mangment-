@@ -135,4 +135,18 @@ class PanelAccessTest extends TestCase
             ->call('create')->assertHasFormErrors(['number']);
         $this->assertSame(1, Order::count());
     }
+
+    public function test_sales_cannot_attach_another_salespersons_customer(): void
+    {
+        $mine = $this->user(Role::Sales);
+        $other = $this->user(Role::Sales);
+        $this->actingAs($mine);
+        $theirs = Customer::create(['name' => 'مشتری همکار', 'phone' => '09120000077', 'assigned_user_id' => $other->id]);
+
+        Livewire::test(CreateOrder::class)
+            ->fillForm(['number' => 'DT-X1', 'source' => 'showroom', 'customer_id' => $theirs->id, 'pay_method' => 'cash',
+                'items' => [['name' => 'x', 'qty' => 1, 'unit_price' => 1000]]])
+            ->call('create')->assertHasFormErrors(['customer_id']);
+        $this->assertSame(0, Order::count());
+    }
 }

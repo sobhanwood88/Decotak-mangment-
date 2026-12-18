@@ -93,9 +93,18 @@ class OrderResource extends GuardedResource
                     ->default(fn () => Order::nextNumber())->helperText('خودکار پر می‌شود؛ می‌توانید شماره‌ی دستی بنویسید.'),
                 Select::make('source')->label('منبع فروش')->options(OrderSource::class)->required()
                     ->default(fn () => User::current()?->isRole(Role::Sales) ? 'showroom' : null),
-                Select::make('customer_id')->label('مشتری')
-                    ->relationship('customer', 'name', modifyQueryUsing: fn (Builder $q) => $q->visibleTo(User::current()))
-                    ->searchable(['name', 'phone'])->preload()->required()
+                Select::make('customer_id')->label('مشتری')->required()->searchable()
+                    ->options(fn () => Customer::query()->visibleTo(User::current())->orderBy('name')->limit(100)->pluck('name', 'id')->all())
+                    ->getSearchResultsUsing(fn (string $search) => Customer::query()->visibleTo(User::current())
+                        ->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"))
+                        ->orderBy('name')->limit(50)->pluck('name', 'id')->all())
+                    ->getOptionLabelUsing(fn ($value) => Customer::find($value)?->name)
+                    // سمت سرور: مدیر فروش فقط مشتری‌های خودش را می‌تواند انتخاب کند، حتی با دستکاری درخواست
+                    ->rule(fn () => function (string $attribute, $value, \Closure $fail) {
+                        if ($value && ! Customer::query()->visibleTo(User::current())->whereKey($value)->exists()) {
+                            $fail('این مشتری برای شما قابل دسترس نیست.');
+                        }
+                    })
                     ->createOptionForm([
                         TextInput::make('name')->label('نام')->required()->maxLength(120),
                         TextInput::make('phone')->label('موبایل')->tel()->unique('customers', 'phone'),
