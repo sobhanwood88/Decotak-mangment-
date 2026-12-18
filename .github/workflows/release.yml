@@ -1,0 +1,26 @@
+name: release-package
+# بسته‌ی آماده‌ی آپلود برای cPanel می‌سازد (شامل vendor)، پس روی هاست به Composer یا SSH نیازی نیست.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, dev]
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-progress
+      - run: cp .env.example .env && php artisan key:generate --force
+      - run: php artisan filament:assets
+      - name: Build zip
+        run: |
+          rm -f .env
+          mkdir -p storage/framework/{cache,sessions,views} storage/logs bootstrap/cache
+          zip -rq decotak-panel.zip . \
+            -x ".git/*" ".github/*" "tests/*" "node_modules/*" "storage/logs/*" "*.sqlite" "database/database.sqlite" ".env" "decotak-panel.zip" "docs/*"
+          ls -lh decotak-panel.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: decotak-panel
+          path: decotak-panel.zip
+          retention-days: 30
