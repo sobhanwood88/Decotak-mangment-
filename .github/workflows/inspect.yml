@@ -1,0 +1,26 @@
+name: inspect-filament-api
+on:
+  push:
+    branches: [dev]
+    paths: [".github/workflows/inspect.yml"]
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: API signatures
+        run: |
+          V=vendor/filament
+          echo "## Color"; grep -nE "public static function" $V/support/src/Colors/Color.php | head -20
+          echo "## RenderHook"; grep -nE "HEAD_END|BODY_END|USER_MENU|SIDEBAR_NAV_START|TOPBAR" $V/filament/src/View/PanelsRenderHook.php | head
+          echo "## Filter schema/form"; grep -nE "function (schema|form|query)\(" $V/tables/src/Filters/Filter.php $V/tables/src/Filters/BaseFilter.php | head
+          echo "## halt"; grep -rnE "function halt" $V/ --include=*.php | head -3
+          echo "## summarizers"; ls $V/tables/src/Columns/Summarizers | head -12; grep -n "function formatStateUsing\|function label" $V/tables/src/Columns/Summarizers/Summarizer.php | head
+          echo "## Panel"; grep -nE "function (path|brandName|font|colors|renderHook|databaseNotifications|sidebarCollapsibleOnDesktop|maxContentWidth|navigationGroups|spa|unsavedChangesAlerts)\(" $V/filament/src/Panel/Concerns/*.php | head -20
+          echo "## Hidden"; ls $V/forms/src/Components | grep -E "^Hidden|^Repeater|^Select|^FileUpload|^ToggleButtons"
+          echo "## Section/Get"; ls $V/schemas/src/Components | grep -E "^Section|^Grid|^Fieldset"; ls $V/schemas/src/Components/Utilities
+          echo "## RelationManager"; grep -nE "function (canViewForRecord|form|table|isReadOnly)" $V/filament/src/Resources/RelationManagers/RelationManager.php | head
+          echo "## Widget"; grep -nE "canView|getStats|function getTableQuery|function table" $V/widgets/src/StatsOverviewWidget.php $V/widgets/src/TableWidget.php | head
+          echo "## Action modal"; grep -nE "function (schema|form|modalHeading|requiresConfirmation|fillForm)\(" $V/actions/src/Action.php $V/actions/src/Concerns/*.php | head
+          echo "## Locale"; ls vendor/filament/filament/resources/lang | grep -E "^fa|^en$" | head -3
