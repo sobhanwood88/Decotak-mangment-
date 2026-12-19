@@ -11,6 +11,8 @@ use App\Filament\Resources\ChequeResource\Pages\ManageCheques;
 use App\Filament\Resources\JournalEntryResource\Pages\ListJournalEntries;
 use App\Models\Account;
 use App\Models\Cheque;
+use App\Filament\Resources\MaterialResource\Pages\ListMaterials;
+use App\Filament\Resources\ExpenseResource\Pages\CreateExpense;
 use App\Models\Customer;
 use App\Models\Material;
 use App\Models\Order;
@@ -110,5 +112,45 @@ class SmokeTest extends TestCase
             'lines' => [['account' => Account::byCode('1101')->id, 'debit' => 100, 'credit' => 0], ['account' => Account::byCode('3101')->id, 'debit' => 0, 'credit' => 100]],
         ])->assertHasNoActionErrors();
         $this->assertSame('2026-12-19', \App\Models\JournalEntry::firstOrFail()->entry_date->toDateString());
+    }
+
+    public function test_no_page_returns_500_for_any_role_with_real_data(): void
+    {
+        $o1 = $this->order(OrderStatus::Registered);
+        $this->order(OrderStatus::QualityControl);
+        $this->order(OrderStatus::Warehouse);
+        $this->order(OrderStatus::Shipping);
+        Material::create(['name' => 'پارچه', 'unit' => 'متر']);
+        \App\Models\Product::create(['name' => 'کمد', 'price' => 1000]);
+        $o1->payments()->create(['method' => 'cash', 'amount' => 1000, 'status' => 'received', 'paid_on' => today()->toDateString()]);
+
+        $urls = ['/', '/orders', '/customers', '/products', '/product-categories', '/production', '/stock', '/materials', '/stock-movements', '/expenses',
+            '/ledger-entries', '/accounting-report', '/accounts', '/journal-entries', '/cheques', '/books', '/posts', '/site-settings', '/users', '/activity-logs', '/sms-logs'];
+        foreach (Role::cases() as $role) {
+            $this->flushSession();
+            auth()->forgetGuards();
+            $this->actingAs($this->user($role));
+            foreach ($urls as $url) {
+                $res = $this->get($url);
+                $this->assertContains($res->getStatusCode(), [200, 403, 404], "{$role->value} $url → " . $res->getStatusCode() . ' ' . ($res->exception?->getMessage() ?? ''));
+            }
+            $res = $this->get('/orders/' . $o1->id . '/edit');
+            $this->assertContains($res->getStatusCode(), [200, 403, 404], "{$role->value} order edit " . ($res->exception?->getMessage() ?? ''));
+        }
+    }
+
+    public function test_stock_move_and_expense_forms_work(): void
+    {
+        $this->actingAs($this->user(Role::Factory));
+        $m = Material::create(['name' => 'میخ', 'unit' => 'بسته']);
+        Livewire::test(ListMaterials::class)
+            ->callAction(TestAction::make('stockMove')->table($m), ['direction' => 'in', 'qty' => 5, 'reason' => 'purchase'])
+            ->assertHasNoActionErrors();
+        $this->assertSame(5.0, (float) $m->fresh()->stock);
+
+        Livewire::test(CreateExpense::class)
+            ->fillForm(['category' => 'rent', 'amount' => 1000, 'spent_on' => '1405/09/28', 'description' => 'اجاره'])
+            ->call('create')->assertHasNoFormErrors();
+        $this->assertSame('2026-12-19', \App\Models\Expense::firstOrFail()->spent_on->toDateString());
     }
 }
