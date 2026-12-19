@@ -38,7 +38,7 @@ class NotificationsTest extends TestCase
         return Order::create(['number' => 'DT-9', 'source' => 'website', 'customer_id' => $c->id, 'status' => 0, 'total' => 5000000]);
     }
 
-    private function count(User $u): int
+    private function inbox(User $u): int
     {
         return $u->notifications()->count();
     }
@@ -55,10 +55,10 @@ class NotificationsTest extends TestCase
         $this->order();
 
         foreach ([$admin, $acc, $prod] as $u) {
-            $this->assertSame(1, $this->count($u), $u->role->value);
+            $this->assertSame(1, $this->inbox($u), $u->role->value);
         }
         foreach ([$sales, $wh, $off] as $u) {
-            $this->assertSame(0, $this->count($u), $u->role->value);
+            $this->assertSame(0, $this->inbox($u), $u->role->value);
         }
         $n = $admin->notifications()->first()->data;
         $this->assertSame('سفارش جدید ثبت شد', $n['title']);
@@ -80,19 +80,19 @@ class NotificationsTest extends TestCase
         $qc = $this->u(Role::Qc);
         $o = $this->order();
         $o->update(['status' => OrderStatus::QualityControl->value]);
-        $this->assertSame(1, $this->count($qc));
+        $this->assertSame(1, $this->inbox($qc));
         // همان تغییر دوباره در بازه‌ی کوتاه تکرار نمی‌شود
         NotifyService::orderStatusChanged($o->fresh());
-        $this->assertSame(1, $this->count($qc));
+        $this->assertSame(1, $this->inbox($qc));
     }
 
     public function test_payment_notifies_accounting_and_import_is_silent(): void
     {
         $acc = $this->u(Role::Factory);
         $o = NotifyService::silently(fn () => $this->order());
-        $this->assertSame(0, $this->count($acc));
+        $this->assertSame(0, $this->inbox($acc));
         Payment::create(['order_id' => $o->id, 'method' => 'cash', 'amount' => 1000000, 'status' => 'received', 'paid_on' => now()->toDateString()]);
-        $this->assertSame(1, $this->count($acc));
+        $this->assertSame(1, $this->inbox($acc));
     }
 
     public function test_actor_is_not_notified_about_own_action(): void
@@ -100,6 +100,6 @@ class NotificationsTest extends TestCase
         $admin = $this->u(Role::Admin);
         $this->actingAs($admin);
         $this->order();
-        $this->assertSame(0, $this->count($admin));
+        $this->assertSame(0, $this->inbox($admin));
     }
 }
