@@ -6,6 +6,9 @@ use App\Enums\OrderSource;
 use App\Enums\PayMethod;
 use App\Enums\PaymentStatus;
 use App\Models\Customer;
+use App\Models\Material;
+use App\Models\Post;
+use App\Models\SiteSetting;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
@@ -22,11 +25,13 @@ use Illuminate\Support\Facades\DB;
 class SiteImporter
 {
     public array $report = [
-        'categories' => 0, 'products' => 0, 'customers' => 0, 'orders' => 0, 'payments' => 0,
+        'categories' => 0, 'products' => 0, 'bundles' => 0, 'posts' => 0, 'settings' => 0, 'materials' => 0,
+        'customers' => 0, 'orders' => 0, 'payments' => 0, 'updated' => 0, 'repaired' => 0,
         'skipped' => 0, 'warnings' => [],
     ];
 
-    public function __construct(private bool $dryRun = false)
+    /** $update: داده‌ی موجود را با سایت هم‌خوان می‌کند (مشخصات محصول، سفارش‌ها، پرداخت‌ها) */
+    public function __construct(private bool $dryRun = false, private bool $update = false)
     {
     }
 
@@ -51,6 +56,10 @@ class SiteImporter
         NotifyService::silently(fn () => DB::transaction(function () use ($db) {
             $cats = $this->categories((array) ($db['CT'] ?? []));
             $products = $this->products((array) ($db['PR'] ?? []), $cats);
+            $this->bundles((array) ($db['BU'] ?? []), $products);
+            $this->posts((array) ($db['POSTS'] ?? []));
+            $this->settings((array) ($db['T'] ?? []));
+            $this->materials((array) ($db['IV'] ?? []));
             $this->customers((array) ($db['CL'] ?? []));
             $this->orders((array) ($db['OR'] ?? []), $products);
             if ($this->dryRun) {
@@ -78,6 +87,32 @@ class SiteImporter
         return $map;
     }
 
+    private const PRODUCT_KEYS = ['id', 'n', 'c', 'p', 's', 'on', 'img', 'd', 'slug', 'days', 'dim', 'mat', 'col', 'a', 'seoTitle', 'seoDesc'];
+
+    private function productFields(array $p, ?int $catId): array
+    {
+        $extra = array_diff_key($p, array_flip(self::PRODUCT_KEYS));
+
+        return [
+            'category_id' => $catId,
+            'name' => (string) ($p['n'] ?? 'محصول ' . ($p['id'] ?? '')),
+            'price' => max(0, (int) round((float) ($p['p'] ?? 0))),
+            'description' => ($p['d'] ?? '') !== '' ? $p['d'] : null,
+            'image' => ($p['img'] ?? '') !== '' ? $p['img'] : null,
+            'active' => ! empty($p['on']),
+            'show_on_site' => ! empty($p['on']),
+            'slug' => ($p['slug'] ?? '') !== '' ? $p['slug'] : null,
+            'lead_days' => isset($p['days']) && is_numeric($p['days']) ? (int) $p['days'] : null,
+            'dimensions' => ($p['dim'] ?? '') !== '' ? $p['dim'] : null,
+            'material' => ($p['mat'] ?? '') !== '' ? $p['mat'] : null,
+            'color' => ($p['col'] ?? '') !== '' ? (is_array($p['col']) ? implode('، ', $p['col']) : $p['col']) : null,
+            'age_group' => (string) (($p['a'] ?? '') ?: 'adult'),
+            'seo_title' => ($p['seoTitle'] ?? '') !== '' ? $p['seoTitle'] : null,
+            'seo_desc' => ($p['seoDesc'] ?? '') !== '' ? $p['seoDesc'] : null,
+            'site_extra' => $extra ?: null,
+        ];
+    }
+
     /** @return array<int,Product> شناسه‌ی سایت => محصول */
     private function products(array $pr, array $cats): array
     {
@@ -87,28 +122,23 @@ class SiteImporter
                 continue;
             }
             $ref = 'p:' . $p['id'];
-            $product = Product::where('website_ref', $ref)->first();
-            if ($product) {
-                $this->report['skipped']++;
-                $out[(int) $p['id']] = $product;
-
-                continue;
-            }
             $catId = $cats[(string) ($p['c'] ?? '')] ?? null;
             if (! $catId && ! empty($p['c'])) {
                 $catId = ProductCategory::firstOrCreate(['name' => (string) $p['c']])->id;
             }
-            $product = Product::create([
-                'category_id' => $catId,
-                'kind' => 'product',
-                'name' => (string) ($p['n'] ?? 'محصول ' . $p['id']),
-                'price' => max(0, (int) round((float) ($p['p'] ?? 0))),
-                'description' => $p['d'] ?? null,
-                'image' => ($p['img'] ?? '') !== '' ? $p['img'] : null,
-                'active' => ! empty($p['on']),
-                'show_on_site' => ! empty($p['on']),
-                'website_ref' => $ref,
-            ]);
+            $product = Product::where('website_ref', $ref)->first();
+            if ($product) {
+                if ($this->update) {
+                    $product->fill($this->productFields($p, $catId))->save();
+                    $product->wasChanged() && $this->report['updated']++;
+                } else {
+                    $this->report['skipped']++;
+                }
+                $out[(int) $p['id']] = $product;
+
+                continue;
+            }
+            $product = Product::create(['kind' => 'product', 'website_ref' => $ref] + $this->productFields($p, $catId));
             $stock = (int) ($p['s'] ?? 0);
             if ($stock > 0) {
                 StockService::move($product, 'in', $stock, 'other', null, 'موجودی اولیه (انتقال از سایت)');
@@ -118,6 +148,116 @@ class SiteImporter
         }
 
         return $out;
+    }
+
+    /** سرویس‌های کامل سایت (BU) ← محصول از نوع «سرویس» با اجزا */
+    private function bundles(array $bu, array $products): void
+    {
+        foreach ($bu as $b) {
+            if (! is_array($b) || ! isset($b['id'])) {
+                continue;
+            }
+            $ref = 'b:' . $b['id'];
+            $count = array_count_values(array_map('intval', (array) ($b['items'] ?? [])));
+            $components = [];
+            foreach ($count as $siteId => $qty) {
+                if (isset($products[$siteId])) {
+                    $components[] = ['product_id' => $products[$siteId]->id, 'qty' => $qty];
+                } else {
+                    $this->report['warnings'][] = "سرویس «" . ($b['n'] ?? $b['id']) . "»: محصول {$siteId} در سایت وجود ندارد.";
+                }
+            }
+            $fields = [
+                'kind' => 'bundle',
+                'name' => (string) ($b['n'] ?? 'سرویس ' . $b['id']),
+                'price' => max(0, (int) round((float) ($b['price'] ?? 0))),
+                'description' => ($b['desc'] ?? '') !== '' ? $b['desc'] : null,
+                'image' => ($b['img'] ?? '') !== '' ? $b['img'] : null,
+                'active' => ! (isset($b['on']) && (string) $b['on'] === '0'),
+                'show_on_site' => ! (isset($b['on']) && (string) $b['on'] === '0'),
+                'slug' => ($b['slug'] ?? '') !== '' ? $b['slug'] : null,
+                'age_group' => (string) (($b['a'] ?? '') ?: 'adult'),
+                'components' => $components,
+                'site_extra' => array_diff_key($b, array_flip(['id', 'n', 'price', 'desc', 'img', 'on', 'slug', 'a', 'items'])) ?: null,
+            ];
+            $m = Product::where('website_ref', $ref)->first();
+            if ($m) {
+                $this->update ? ($m->fill($fields)->save() && $m->wasChanged() && $this->report['updated']++) : $this->report['skipped']++;
+
+                continue;
+            }
+            Product::create($fields + ['website_ref' => $ref]);
+            $this->report['bundles']++;
+        }
+    }
+
+    private function posts(array $posts): void
+    {
+        foreach ($posts as $p) {
+            if (! is_array($p) || ! isset($p['id'])) {
+                continue;
+            }
+            $ref = 'a:' . $p['id'];
+            $fields = [
+                'title' => (string) ($p['title'] ?? 'مقاله ' . $p['id']),
+                'slug' => ($p['slug'] ?? '') !== '' ? $p['slug'] : null,
+                'excerpt' => $p['excerpt'] ?? null,
+                'body' => $p['body'] ?? null,
+                'seo_title' => $p['seoTitle'] ?? null,
+                'seo_desc' => $p['seoDesc'] ?? null,
+                'published_text' => $p['date'] ?? null,
+                'active' => ! empty($p['on']),
+                'extra' => array_diff_key($p, array_flip(['id', 'title', 'slug', 'excerpt', 'body', 'seoTitle', 'seoDesc', 'date', 'on'])) ?: null,
+            ];
+            $m = Post::where('website_ref', $ref)->first();
+            if ($m) {
+                $this->update ? ($m->fill($fields)->save() && $m->wasChanged() && $this->report['updated']++) : $this->report['skipped']++;
+
+                continue;
+            }
+            Post::create($fields + ['website_ref' => $ref]);
+            $this->report['posts']++;
+        }
+    }
+
+    /** تنظیمات سایت (T). کلیدهای خصوصی سایت (شماره‌ی مدیر، وضعیت پیامک) وارد نمی‌شوند. */
+    private function settings(array $t): void
+    {
+        foreach ($t as $k => $v) {
+            $k = (string) $k;
+            if (in_array($k, ['adminPhone', 'adminEmail', 'prodPhone', 'smsOn', 'mailOn', 'testMode'], true)) {
+                continue;
+            }
+            $val = is_scalar($v) || $v === null ? (string) $v : json_encode($v, JSON_UNESCAPED_UNICODE);
+            $m = SiteSetting::where('key', $k)->first();
+            if ($m) {
+                $this->update && $m->value !== $val ? ($m->update(['value' => $val]) && $this->report['updated']++) : $this->report['skipped']++;
+
+                continue;
+            }
+            SiteSetting::create(['key' => $k, 'value' => $val]);
+            $this->report['settings']++;
+        }
+    }
+
+    /** مواد اولیه‌ی سایت (IV: n نام، u واحد، q موجودی، m حداقل) */
+    private function materials(array $iv): void
+    {
+        foreach ($iv as $x) {
+            if (! is_array($x) || trim((string) ($x['n'] ?? '')) === '') {
+                continue;
+            }
+            $name = trim((string) $x['n']);
+            if (Material::where('name', $name)->exists()) {
+                $this->report['skipped']++;
+
+                continue;
+            }
+            $m = Material::create(['name' => $name, 'unit' => (string) (($x['u'] ?? '') ?: 'عدد'), 'min_stock' => max(0, (float) ($x['m'] ?? 0))]);
+            $q = max(0, (float) ($x['q'] ?? 0));
+            $q > 0 && StockService::move($m, 'in', $q, 'other', null, 'موجودی اولیه (انتقال از سایت)');
+            $this->report['materials']++;
+        }
     }
 
     private function customers(array $cl): void
@@ -162,8 +302,8 @@ class SiteImporter
             }
             $number = (string) $o['id'];
             $ref = 'o:' . $number;
-            if (Order::where('website_ref', $ref)->exists()) {
-                $this->report['skipped']++;
+            if ($existing = Order::where('website_ref', $ref)->first()) {
+                $this->update ? $this->repairOrder($existing, $o, $products) : $this->report['skipped']++;
 
                 continue;
             }
@@ -204,16 +344,7 @@ class SiteImporter
             $order->forceFill(['created_at' => $at, 'updated_at' => $at]);
             $order->save();
 
-            foreach ((array) ($o['lines'] ?? []) as $line) {
-                $prod = $products[(int) ($line['id'] ?? 0)] ?? null;
-                OrderItem::create([
-                    'order_id' => $order->id,
-                    'product_id' => $prod?->id,
-                    'name' => $prod?->name ?? 'محصول حذف‌شده‌ی سایت',
-                    'qty' => max(1, (int) ($line['q'] ?? 1)),
-                    'unit_price' => (int) ($prod?->price ?? 0),
-                ]);
-            }
+            $this->items($order, $o, $products);
 
             if ($gateway) {
                 foreach ((array) ($pay['parts'] ?? []) as $part) {
@@ -231,6 +362,79 @@ class SiteImporter
             }
             $this->report['orders']++;
         }
+    }
+
+    /**
+     * اقلام سفارش. سایت فقط شناسه و تعداد را نگه می‌دارد و سرویس کامل را به قطعاتش باز می‌کند؛ پس مبلغ هر ردیف
+     * به نسبت قیمت فعلی قطعات تقسیم می‌شود تا جمع اقلام دقیقاً با جمع سفارش سایت برابر بماند.
+     */
+    private function items(Order $order, array $o, array $products): void
+    {
+        $target = (int) $order->subtotal;
+        $lines = [];
+        foreach ((array) ($o['lines'] ?? []) as $line) {
+            $prod = $products[(int) ($line['id'] ?? 0)] ?? null;
+            $lines[] = ['prod' => $prod, 'qty' => max(1, (int) ($line['q'] ?? 1)), 'w' => $prod ? (int) $prod->price * max(1, (int) ($line['q'] ?? 1)) : 0];
+        }
+        if (! $lines) {
+            $target > 0 && OrderItem::create(['order_id' => $order->id, 'name' => (string) (($o['it'] ?? '') ?: 'سفارش سایت'), 'qty' => 1, 'unit_price' => $target]);
+
+            return;
+        }
+        $weight = array_sum(array_column($lines, 'w'));
+        if ($weight <= 0) {
+            $weight = array_sum(array_column($lines, 'qty'));
+            foreach ($lines as &$l) {
+                $l['w'] = $l['qty'];
+            }
+            unset($l);
+        }
+        $given = 0;
+        foreach ($lines as &$l) {
+            $l['total'] = intdiv($target * $l['w'], $weight);
+            $given += $l['total'];
+        }
+        unset($l);
+        $rest = $target - $given;                       // باقی‌مانده‌ی تقسیم صحیح ← به ردیف‌ها یک‌به‌یک
+        for ($i = 0; $rest > 0 && $lines; $i = ($i + 1) % count($lines), $rest--) {
+            $lines[$i]['total']++;
+        }
+        $leftover = 0;
+        foreach ($lines as $l) {
+            $unit = intdiv($l['total'], $l['qty']);
+            $leftover += $l['total'] - $unit * $l['qty'];
+            OrderItem::create(['order_id' => $order->id, 'product_id' => $l['prod']?->id, 'name' => $l['prod']?->name ?? 'محصول حذف‌شده‌ی سایت', 'qty' => $l['qty'], 'unit_price' => $unit]);
+        }
+        $leftover > 0 && OrderItem::create(['order_id' => $order->id, 'name' => 'تعدیل تقسیم مبلغ سرویس', 'qty' => 1, 'unit_price' => $leftover]);
+    }
+
+    /** سفارش واردشده‌ی قبلی را با سایت هم‌خوان می‌کند: اقلام ناهمخوان، مرحله‌ی جلوتر و پرداخت‌های تسویه‌شده. */
+    private function repairOrder(Order $order, array $o, array $products): void
+    {
+        $changed = false;
+        $sum = (int) $order->items()->selectRaw('COALESCE(SUM(qty * unit_price), 0) as s')->value('s');
+        if ($sum !== (int) $order->subtotal) {
+            $order->items()->delete();
+            $this->items($order, $o, $products);
+            $changed = true;
+        }
+        $st = max(0, min(7, (int) ($o['st'] ?? 0)));
+        if ($st > $order->status->value) {
+            $order->forceFill(['status' => $st])->saveQuietly();
+            $changed = true;
+        }
+        $pay = is_array($o['pay'] ?? null) ? $o['pay'] : [];
+        if (($pay['mode'] ?? '') === 'gateway') {
+            $payments = $order->payments()->orderBy('id')->get()->values();
+            foreach (array_values((array) ($pay['parts'] ?? [])) as $i => $part) {
+                $p = $payments[$i] ?? null;
+                if ($p && ! empty($part['st']) && $p->status !== PaymentStatus::Received) {
+                    $p->update(['status' => PaymentStatus::Received->value, 'paid_on' => $p->paid_on ?? now()->toDateString()]);
+                    $changed = true;
+                }
+            }
+        }
+        $changed && $this->report['repaired']++;
     }
 
     private function phone(string $p): ?string

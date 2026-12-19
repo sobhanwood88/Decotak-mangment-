@@ -7,7 +7,7 @@ use Illuminate\Console\Command;
 
 class ImportSiteCommand extends Command
 {
-    protected $signature = 'decotak:import-site {--path= : مسیر db.json سایت} {--dry-run : فقط گزارش بده و چیزی ذخیره نکن}';
+    protected $signature = 'decotak:import-site {--path= : مسیر db.json سایت} {--dry-run : فقط گزارش بده و چیزی ذخیره نکن} {--update : داده‌ی قبلاً واردشده را با سایت هم‌خوان و اشتباهات را اصلاح کن (اقلام سفارش، مرحله، پرداخت، مشخصات محصول)}';
 
     protected $description = 'محصولات، مشتریان و سفارش‌های سایت را (فقط خواندن) به پنل منتقل می‌کند؛ بدون تکرار و بی‌خطر برای اجرای مجدد';
 
@@ -26,9 +26,10 @@ class ImportSiteCommand extends Command
             return self::FAILURE;
         }
         $dry = (bool) $this->option('dry-run');
-        $r = (new SiteImporter($dry))->run($db);
+        $r = (new SiteImporter($dry, (bool) $this->option('update')))->run($db);
         $this->info(($dry ? '[آزمایشی، چیزی ذخیره نشد] ' : '') . "فایل: {$file}");
-        $this->line("دسته‌ها: {$r['categories']} | محصولات: {$r['products']} | مشتریان: {$r['customers']} | سفارش‌ها: {$r['orders']} | پرداخت‌ها: {$r['payments']} | ردشده (قبلاً منتقل شده): {$r['skipped']}");
+        $this->line("دسته‌ها: {$r['categories']} | محصولات: {$r['products']} | سرویس‌ها: {$r['bundles']} | مقاله‌ها: {$r['posts']} | تنظیمات: {$r['settings']} | مواد اولیه: {$r['materials']}");
+        $this->line("مشتریان: {$r['customers']} | سفارش‌ها: {$r['orders']} | پرداخت‌ها: {$r['payments']} | اصلاح‌شده: {$r['repaired']} | به‌روزشده: {$r['updated']} | ردشده (قبلاً منتقل شده): {$r['skipped']}");
         foreach ($r['warnings'] as $w) {
             $this->warn($w);
         }

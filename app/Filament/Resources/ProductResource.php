@@ -63,6 +63,16 @@ class ProductResource extends GuardedResource
                 Textarea::make('description')->label('توضیحات')->rows(3)->columnSpanFull(),
                 FileUpload::make('image')->label('تصویر')->image()->directory('products')->disk('public')->imageEditor(),
             ]),
+            Section::make('اطلاعات سایت و سئو')->columns(2)->collapsed()->schema([
+                TextInput::make('slug')->label('نشانی (slug)')->maxLength(150)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('lead_days')->label('مدت ساخت (روز)')->numeric()->minValue(0),
+                TextInput::make('dimensions')->label('ابعاد')->maxLength(120),
+                TextInput::make('material')->label('جنس')->maxLength(120),
+                TextInput::make('color')->label('رنگ')->maxLength(120),
+                Select::make('age_group')->label('گروه سنی')->options(['adult' => 'بزرگسال', 'teen' => 'نوجوان', 'kid' => 'کودک'])->default('adult'),
+                TextInput::make('seo_title')->label('عنوان سئو')->maxLength(160),
+                Textarea::make('seo_desc')->label('توضیح سئو (متا)')->rows(2)->maxLength(300),
+            ]),
             Section::make('اجزای سرویس')->visible(fn (Get $get) => $get('kind') === 'bundle')->schema([
                 Repeater::make('components')->label('قطعات')->schema([
                     Select::make('product_id')->label('محصول')->options(fn () => Product::where('kind', 'product')->orderBy('name')->pluck('name', 'id'))->searchable()->required(),

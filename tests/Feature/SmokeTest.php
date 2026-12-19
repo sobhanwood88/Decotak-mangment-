@@ -85,7 +85,7 @@ class SmokeTest extends TestCase
         Livewire::test(EditOrder::class, ['record' => $o->id])->assertOk();
 
         foreach (['/', '/orders', '/customers', '/products', '/product-categories', '/production', '/stock', '/materials', '/stock-movements',
-            '/expenses', '/ledger-entries', '/accounting-report', '/accounts', '/journal-entries', '/cheques', '/books', '/users', '/activity-logs', '/sms-logs'] as $url) {
+            '/expenses', '/ledger-entries', '/accounting-report', '/accounts', '/journal-entries', '/cheques', '/books', '/posts', '/site-settings', '/users', '/activity-logs', '/sms-logs'] as $url) {
             $this->get($url)->assertOk();
         }
         foreach (['/orders/create', '/customers/create', '/products/create', '/materials/create', '/expenses/create', '/users/create', '/orders/' . $o->id . '/edit'] as $url) {
