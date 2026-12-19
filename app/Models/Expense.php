@@ -28,6 +28,7 @@ class Expense extends Model
     protected static function booted(): void
     {
         static::saved(fn (self $e) => LedgerService::syncExpense($e));
+        static::created(fn (self $e) => \App\Services\NotifyService::expenseRecorded($e));
         static::deleted(fn (self $e) => LedgerService::forget('expense', $e->id));
     }
 

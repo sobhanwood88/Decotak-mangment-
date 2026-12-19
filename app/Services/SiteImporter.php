@@ -48,7 +48,7 @@ class SiteImporter
 
     public function run(array $db): array
     {
-        DB::transaction(function () use ($db) {
+        NotifyService::silently(fn () => DB::transaction(function () use ($db) {
             $cats = $this->categories((array) ($db['CT'] ?? []));
             $products = $this->products((array) ($db['PR'] ?? []), $cats);
             $this->customers((array) ($db['CL'] ?? []));
@@ -56,7 +56,7 @@ class SiteImporter
             if ($this->dryRun) {
                 DB::rollBack();
             }
-        });
+        }));
 
         return $this->report;
     }

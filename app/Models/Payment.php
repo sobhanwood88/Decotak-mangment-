@@ -29,6 +29,7 @@ class Payment extends Model
     protected static function booted(): void
     {
         static::saved(fn (self $p) => LedgerService::syncPayment($p));
+        static::created(fn (self $p) => \App\Services\NotifyService::paymentRecorded($p));
         static::deleted(fn (self $p) => LedgerService::forget('payment', $p->id));
     }
 

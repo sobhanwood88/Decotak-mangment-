@@ -21,6 +21,19 @@ class Order extends Model
 
     protected $guarded = ['lock_version'];
 
+    protected static function booted(): void
+    {
+        static::created(fn (self $o) => \App\Services\NotifyService::orderCreated($o));
+        static::updated(function (self $o) {
+            if ($o->wasChanged('status')) {
+                \App\Services\NotifyService::orderStatusChanged($o);
+            }
+            if ($o->wasChanged(['total', 'discount'])) {
+                \App\Services\NotifyService::orderAmountChanged($o);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
