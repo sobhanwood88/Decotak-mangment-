@@ -87,7 +87,7 @@ class Order extends Model
         return match ($u->role) {
             Role::Admin, Role::Factory => $q,
             Role::Sales => $q->where('sales_user_id', $u->id),
-            Role::Production => $q->where('production_user_id', $u->id),
+            Role::Production => $q->where(fn ($w) => $w->where('production_user_id', $u->id)->orWhereNull('production_user_id')),
             Role::Qc, Role::Warehouse, Role::Shipping => $q->whereBetween('status', $u->role->stageWindow()),
             default => $q->whereRaw('1 = 0'),
         };

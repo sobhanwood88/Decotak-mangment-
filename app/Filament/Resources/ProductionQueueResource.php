@@ -69,7 +69,7 @@ class ProductionQueueResource extends GuardedResource
     {
         return parent::getEloquentQuery()
             ->visibleTo(User::current())
-            ->whereBetween('status', User::current()?->role?->stageWindow() ?? [OrderStatus::Confirmed->value, OrderStatus::Warehouse->value])
+            ->whereBetween('status', User::current()?->role?->stageWindow() ?? [OrderStatus::Registered->value, OrderStatus::Shipping->value])
             ->with(['customer:id,name', 'items:id,order_id,name,qty', 'productionUser:id,name'])
             ->orderByDesc('flagged')
             ->orderByRaw("CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END")
@@ -79,7 +79,7 @@ class ProductionQueueResource extends GuardedResource
 
     public static function table(Table $table): Table
     {
-        $statuses = collect(OrderStatus::cases())->filter(fn ($c) => $c->value >= 1 && $c->value <= 6)
+        $statuses = collect(OrderStatus::cases())->filter(fn ($c) => $c->value <= 6)
             ->mapWithKeys(fn ($c) => [$c->value => $c->getLabel()])->all();
 
         return $table->columns([
@@ -102,6 +102,7 @@ class ProductionQueueResource extends GuardedResource
             Filter::make('flagged')->label('فقط نشان‌دارها')->query(fn (Builder $q) => $q->where('flagged', true)),
             Filter::make('overdue')->label('دارای تأخیر')->query(fn (Builder $q) => $q->whereNotNull('due_on')->whereDate('due_on', '<', today())),
         ])->recordActions([
+            OrderActions::claim(),
             OrderActions::advance(),
             OrderActions::approveQuality(),
             OrderActions::rejectQuality(),

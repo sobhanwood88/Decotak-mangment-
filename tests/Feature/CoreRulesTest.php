@@ -84,7 +84,8 @@ class CoreRulesTest extends TestCase
         $s2 = $this->user(Role::Sales);
         $p1 = $this->user(Role::Production);
         $a = $this->order(['sales_user_id' => $s1->id, 'production_user_id' => $p1->id]);
-        $b = $this->order(['sales_user_id' => $s2->id]);
+        $p2 = $this->user(Role::Production);
+        $b = $this->order(['sales_user_id' => $s2->id, 'production_user_id' => $p2->id]);
 
         $this->assertSame([$a->id], Order::visibleTo($s1)->pluck('id')->all());
         $this->assertSame([$b->id], Order::visibleTo($s2)->pluck('id')->all());
