@@ -60,7 +60,7 @@ class JournalEntryResource extends GuardedResource
 
     public static function table(Table $table): Table
     {
-        return $table->modifyQueryUsing(fn ($q) => $q->withSum('lines', 'debit')->with('creator'))->columns([
+        return $table->modifyQueryUsing(fn ($query) => $query->withSum('lines', 'debit')->with('creator'))->columns([
             TextColumn::make('number')->label('شماره سند')->searchable()->sortable(),
             TextColumn::make('entry_date')->label('تاریخ')->formatStateUsing(fn ($s) => Jalali::date($s))->sortable(),
             TextColumn::make('description')->label('شرح')->searchable()->wrap(),
