@@ -7,6 +7,10 @@ use App\Enums\Role;
 use App\Filament\Resources\OrderResource\Pages\EditOrder;
 use App\Filament\Resources\OrderResource\Pages\ListOrders;
 use App\Filament\Resources\ProductionQueueResource\Pages\ListProductionQueue;
+use App\Filament\Resources\ChequeResource\Pages\ManageCheques;
+use App\Filament\Resources\JournalEntryResource\Pages\ListJournalEntries;
+use App\Models\Account;
+use App\Models\Cheque;
 use App\Models\Customer;
 use App\Models\Material;
 use App\Models\Order;
@@ -88,5 +92,23 @@ class SmokeTest extends TestCase
             $res = $this->get($url);
             $this->assertSame(200, $res->getStatusCode(), $url . ' ' . ($res->exception?->getMessage() ?? ''));
         }
+    }
+
+    public function test_jalali_calendar_field_saves_gregorian_and_renders(): void
+    {
+        $this->actingAs($this->user(Role::Factory));
+        $this->get('/cheques/create')->assertStatus(404); // فقط مودال دارد
+        Livewire::test(ManageCheques::class)
+            ->callAction('create', ['direction' => 'received', 'number' => '555', 'amount' => 1000, 'due_on' => '1405/09/27'])
+            ->assertHasNoActionErrors();
+        $this->assertSame('2026-12-18', Cheque::firstOrFail()->due_on->toDateString());
+        Livewire::test(ManageCheques::class)->callAction('create', ['number' => '9', 'amount' => 5, 'due_on' => '1405/13/40'])->assertHasActionErrors(['due_on']);
+        $this->get('/cheques')->assertOk()->assertSee('dt-jalali.js', false);
+
+        Livewire::test(ListJournalEntries::class)->callAction('newEntry', [
+            'entry_date' => '1405/09/28', 'description' => 'آزمون',
+            'lines' => [['account' => Account::byCode('1101')->id, 'debit' => 100, 'credit' => 0], ['account' => Account::byCode('3101')->id, 'debit' => 0, 'credit' => 100]],
+        ])->assertHasNoActionErrors();
+        $this->assertSame('2026-12-19', \App\Models\JournalEntry::firstOrFail()->entry_date->toDateString());
     }
 }
