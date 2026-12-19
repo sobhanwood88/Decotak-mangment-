@@ -140,15 +140,17 @@ class CoreRulesTest extends TestCase
         OrderWorkflow::advance($o->fresh(), $p); // → انبار
         $this->assertSame(OrderStatus::Warehouse, $o->fresh()->status);
 
-        // تولید نمی‌تواند به ارسال برساند؛ مدیر کارخانه می‌تواند
+        // مثل سایت: مدیر تولید «تأیید آماده تحویل» (انبار ← ارسال) را می‌زند، ولی تحویل به مشتری با او نیست
+        OrderWorkflow::advance($o->fresh(), $p);
+        $this->assertSame(OrderStatus::Shipping, $o->fresh()->status);
         try {
             OrderWorkflow::advance($o->fresh(), $p);
-            $this->fail('تولید نباید به ارسال برسد');
+            $this->fail('تولید نباید تحویل را تأیید کند');
         } catch (DomainException) {
         }
         $this->actingAs($f);
         OrderWorkflow::advance($o->fresh(), $f);
-        $this->assertSame(OrderStatus::Shipping, $o->fresh()->status);
+        $this->assertSame(OrderStatus::Delivered, $o->fresh()->status);
     }
 
     public function test_quality_rejection_sends_order_back_to_production(): void

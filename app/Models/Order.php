@@ -27,7 +27,7 @@ class Order extends Model
     protected static function booted(): void
     {
         static::created(function (self $o) {
-            OrderStatusLog::record($o, null, $o->status->value, 'ثبت سفارش', $o->created_at);
+            OrderStatusLog::record($o, null, $o->status?->value ?? 0, 'ثبت سفارش', $o->created_at);
             \App\Services\NotifyService::orderCreated($o);
         });
         static::updated(function (self $o) {

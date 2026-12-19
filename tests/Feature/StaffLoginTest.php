@@ -126,7 +126,7 @@ class StaffLoginTest extends TestCase
         $this->assertTrue($u->active);
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('Test-Pass-98765', $u->password));
         $this->assertNotNull($u->phone_verified_at);
-        $this->assertSame($u->id, User::findForLogin('۰۹۱۳۲۰۳۶۳۱۱')->id);
+        $this->assertSame($u->id, User::findForLogin('۰۹۱۲۰۰۰۰۰۰۱')->id);
         $this->artisan('decotak:users')->assertSuccessful();
 
         config(['decotak.admin_phone' => '09120000001_09120000002', 'decotak.sms.events.order_new' => 'سفارش #CODE#']);
