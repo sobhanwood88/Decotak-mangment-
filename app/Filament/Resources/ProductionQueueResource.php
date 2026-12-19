@@ -41,7 +41,7 @@ class ProductionQueueResource extends GuardedResource
 
     protected static function viewRoles(): array
     {
-        return [Role::Admin, Role::Factory, Role::Production];
+        return [Role::Admin, Role::Factory, Role::Production, Role::Qc, Role::Warehouse, Role::Shipping];
     }
 
     public static function canCreate(): bool
@@ -69,7 +69,7 @@ class ProductionQueueResource extends GuardedResource
     {
         return parent::getEloquentQuery()
             ->visibleTo(User::current())
-            ->whereBetween('status', [OrderStatus::Confirmed->value, OrderStatus::Warehouse->value])
+            ->whereBetween('status', User::current()?->role?->stageWindow() ?? [OrderStatus::Confirmed->value, OrderStatus::Warehouse->value])
             ->with(['customer:id,name', 'items:id,order_id,name,qty', 'productionUser:id,name'])
             ->orderByDesc('flagged')
             ->orderByRaw("CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END")
@@ -79,7 +79,7 @@ class ProductionQueueResource extends GuardedResource
 
     public static function table(Table $table): Table
     {
-        $statuses = collect(OrderStatus::cases())->filter(fn ($c) => $c->value >= 1 && $c->value <= 5)
+        $statuses = collect(OrderStatus::cases())->filter(fn ($c) => $c->value >= 1 && $c->value <= 6)
             ->mapWithKeys(fn ($c) => [$c->value => $c->getLabel()])->all();
 
         return $table->columns([
@@ -106,6 +106,7 @@ class ProductionQueueResource extends GuardedResource
             OrderActions::approveQuality(),
             OrderActions::rejectQuality(),
             OrderActions::consumeMaterial(),
+            OrderActions::setTracking(),
             OrderActions::setPriority(),
             OrderActions::toggleFlag(),
         ])->paginated([10, 25, 50])->poll('60s');

@@ -26,7 +26,7 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('')
-            ->login()
+            ->login(\App\Filament\Pages\Auth\StaffLogin::class)
             ->brandName('دکوتاک')
             ->font('Vazirmatn')
             ->colors([
@@ -39,6 +39,7 @@ class AdminPanelProvider extends PanelProvider
             ->sidebarCollapsibleOnDesktop()
             ->unsavedChangesAlerts()
             ->databaseNotifications()
+            ->databaseNotificationsPolling('20s')
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('pwa.head'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('pwa.register'))
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')

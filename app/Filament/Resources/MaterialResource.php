@@ -35,7 +35,7 @@ class MaterialResource extends GuardedResource
 
     protected static function viewRoles(): array
     {
-        return [Role::Admin, Role::Factory, Role::Production];
+        return [Role::Admin, Role::Factory, Role::Production, Role::Warehouse];
     }
 
     /** تعریف ماده‌ی جدید و ویرایش قیمتش فقط مدیر کل و کارخانه؛ تولید فقط ورود و خروج ثبت می‌کند */

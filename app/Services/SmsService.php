@@ -24,10 +24,10 @@ class SmsService
         return preg_match('/^09\d{9}$/', $p) ? $p : null;
     }
 
-    public static function send(?string $to, string $text, ?string $event = null, ?Order $order = null): SmsLog
+    public static function send(?string $to, string $text, ?string $event = null, ?Order $order = null, ?array $vals = null, ?string $logText = null): SmsLog
     {
         $phone = self::normalize($to);
-        $log = ['to' => $to ?: '', 'text' => $text, 'event' => $event, 'order_id' => $order?->id, 'user_id' => auth()->id()];
+        $log = ['to' => $to ?: '', 'text' => $logText ?? $text, 'event' => $event, 'order_id' => $order?->id, 'user_id' => auth()->id()];
 
         if (! $phone) {
             return SmsLog::create($log + ['status' => 'skipped', 'detail' => 'شماره نامعتبر']);
@@ -40,7 +40,7 @@ class SmsService
         try {
             $tpl = $event ? (config("decotak.sms.templates.$event") ?? null) : null;
             if ($tpl && ! empty($tpl['id'])) {
-                $vals = self::values($order);
+                $vals ??= self::values($order);
                 $params = collect($tpl['params'])->map(fn ($n) => ['name' => $n, 'value' => $vals[$n] ?? ''])->all();
                 $res = Http::withHeaders(['x-api-key' => $key])->timeout(10)->acceptJson()
                     ->post('https://api.sms.ir/v1/send/verify', ['mobile' => $phone, 'templateId' => (int) $tpl['id'], 'parameters' => $params]);
@@ -71,6 +71,14 @@ class SmsService
         $text = str_replace(['#NAME#', '#CODE#', '#DATE#'], [$v['NAME'], $v['CODE'], $v['DATE']], $tpl);
 
         return self::send($order->customer->phone, $text, $event, $order);
+    }
+
+    /** کد ورود کارکنان؛ قالب تأییدشده‌ی sms.ir (SMSIR_TPL_STAFF_LOGIN) یا همان متن با خط ارسال. متن کد در لاگ ثبت نمی‌شود. */
+    public static function toStaff(\App\Models\User $u, string $code): SmsLog
+    {
+        $text = str_replace(['#NAME#', '#CODE#'], [$u->name, $code], (string) config('decotak.sms.events.staff_login'));
+
+        return self::send($u->phone, $text, 'staff_login', null, ['NAME' => $u->name, 'CODE' => $code], 'کد ورود کارمند (محرمانه)');
     }
 
     public static function toAdmin(string $event, string $code, ?Order $order = null): ?SmsLog

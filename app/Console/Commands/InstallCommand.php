@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\Role;
 use App\Models\User;
+use App\Services\SmsService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Artisan;
  */
 class InstallCommand extends Command
 {
-    protected $signature = 'decotak:install {--name=مدیر کل} {--email=} {--password=}';
+    protected $signature = 'decotak:install {--name=مدیر کل} {--email=} {--password=} {--phone=}';
 
     protected $description = 'ساخت جدول‌ها و اولین حساب مدیر کل';
 
@@ -40,7 +41,8 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
-        User::create(['name' => (string) $this->option('name'), 'email' => $email, 'password' => $password, 'role' => Role::Admin, 'active' => true]);
+        $phone = SmsService::normalize((string) $this->option('phone'));
+        User::create(['name' => (string) $this->option('name'), 'email' => $email, 'password' => $password, 'role' => Role::Admin, 'active' => true, 'phone' => $phone]);
         $this->info("مدیر کل ساخته شد: $email");
 
         return self::SUCCESS;

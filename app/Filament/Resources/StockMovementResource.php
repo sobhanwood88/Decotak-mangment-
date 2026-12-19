@@ -29,7 +29,7 @@ class StockMovementResource extends GuardedResource
 
     protected static function viewRoles(): array
     {
-        return [Role::Admin, Role::Factory, Role::Production];
+        return [Role::Admin, Role::Factory, Role::Production, Role::Warehouse];
     }
 
     public static function canCreate(): bool

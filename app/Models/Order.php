@@ -21,6 +21,19 @@ class Order extends Model
 
     protected $guarded = ['lock_version'];
 
+    protected static function booted(): void
+    {
+        static::created(fn (self $o) => \App\Services\NotifyService::orderCreated($o));
+        static::updated(function (self $o) {
+            if ($o->wasChanged('status')) {
+                \App\Services\NotifyService::orderStatusChanged($o);
+            }
+            if ($o->wasChanged(['total', 'discount'])) {
+                \App\Services\NotifyService::orderAmountChanged($o);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -75,6 +88,7 @@ class Order extends Model
             Role::Admin, Role::Factory => $q,
             Role::Sales => $q->where('sales_user_id', $u->id),
             Role::Production => $q->where('production_user_id', $u->id),
+            Role::Qc, Role::Warehouse, Role::Shipping => $q->whereBetween('status', $u->role->stageWindow()),
             default => $q->whereRaw('1 = 0'),
         };
     }

@@ -34,7 +34,7 @@ class OrderActions
 
     private static function qcRole(): bool
     {
-        return (bool) User::current()?->isRole(Role::Admin, Role::Factory, Role::Production);
+        return (bool) User::current()?->isRole(Role::Admin, Role::Factory, Role::Production, Role::Qc);
     }
 
     public static function advance(): Action
@@ -126,6 +126,23 @@ class OrderActions
                 fn () => StockService::move(Material::findOrFail($data['material_id']), 'out', (float) $data['qty'], 'production', $record, $data['note'] ?? null),
                 'مصرف ماده ثبت و از انبار کم شد',
             ));
+    }
+
+    /** مسئول ارسال کد رهگیری را ثبت می‌کند (کد رهگیری مشتری هیچ جزئیات داخلی کارخانه را نشان نمی‌دهد) */
+    public static function setTracking(): Action
+    {
+        return Action::make('setTracking')
+            ->label('کد رهگیری ارسال')
+            ->icon('heroicon-o-truck')
+            ->color('gray')
+            ->visible(fn (Order $record) => ($u = User::current()) && $u->isRole(Role::Admin, Role::Factory, Role::Shipping)
+                && OrderWorkflow::canTouch($record, $u) && $record->status->value >= OrderStatus::Warehouse->value)
+            ->fillForm(fn (Order $record) => ['tracking_code' => $record->tracking_code])
+            ->schema([TextInput::make('tracking_code')->label('کد رهگیری')->required()->maxLength(60)])
+            ->action(function (Order $record, array $data) {
+                $record->update(['tracking_code' => $data['tracking_code']]);
+                Notification::make()->title('کد رهگیری ثبت شد')->success()->send();
+            });
     }
 
     public static function manualSms(): Action
