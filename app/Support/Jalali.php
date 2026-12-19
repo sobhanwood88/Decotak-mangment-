@@ -106,9 +106,9 @@ class Jalali
         return sprintf('%04d-%02d-%02d', $gy, $gm, $gd);
     }
 
-    public static function digits(string|int|float $s): string
+    public static function digits(string|int|float|null $s): string
     {
-        return strtr((string) $s, ['0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹']);
+        return strtr((string) ($s ?? ''), ['0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹']);
     }
 
     public static function latin(string $s): string
