@@ -97,3 +97,12 @@ php artisan migrate --force && php artisan decotak:rebuild-journal
 ```
 
 `decotak:rebuild-journal` برای دریافتی‌ها و هزینه‌های قبلی سند می‌زند و تکراری نمی‌سازد (اجرای دوباره بی‌خطر است).
+
+## به‌روزرسانی به این نسخه (یک‌بار، با Cron)
+
+```
+php artisan migrate --force && php artisan decotak:import-site --update && php artisan decotak:rebuild-journal
+```
+
+- `--update`: اقلام ناهمخوان سفارش‌های واردشده را اصلاح، مرحله و پرداخت‌های جلوتر سایت را همگام، و مشخصات محصول، سرویس‌ها، مقاله‌ها، تنظیمات و مواد اولیه را وارد می‌کند. فقط از `db.json` می‌خواند و به سایت چیزی نمی‌نویسد.
+- هر سه فرمان بی‌خطر برای اجرای دوباره‌اند. بعد از اجرا Cron را حذف کنید.
