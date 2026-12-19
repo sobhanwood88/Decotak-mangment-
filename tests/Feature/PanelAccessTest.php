@@ -68,9 +68,11 @@ class PanelAccessTest extends TestCase
         foreach ($this->matrix() as $url => $allowed) {
             foreach (Role::cases() as $role) {
                 $this->as($this->user($role));
-                $status = $this->get($url)->getStatusCode();
+                $res = $this->get($url);
+                $status = $res->getStatusCode();
+                $why = $res->exception ? mb_substr($res->exception->getMessage(), 0, 400) : '';
                 in_array($role, $allowed, true)
-                    ? $this->assertSame(200, $status, "{$role->value} باید به $url برسد")
+                    ? $this->assertSame(200, $status, "{$role->value} باید به $url برسد $why")
                     : $this->assertContains($status, [403, 404], "{$role->value} نباید به $url برسد (کد $status)");
             }
         }
