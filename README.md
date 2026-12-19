@@ -87,3 +87,13 @@ php artisan test
 cd /home/decotakc/panel.decotak.com && /usr/local/bin/php artisan decotak:import-site --dry-run > import.log 2>&1
 ```
 اگر گزارش درست بود، همان فرمان را بدون `--dry-run` اجرا کنید. اگر فایل پیدا نشد، `--path=/home/decotakc/decotak-data/db.json` را اضافه کنید.
+
+## حسابداری دوطرفه (فقط مدیریت حسابداری و مدیر کل)
+
+پس از آپلود نسخه‌ی جدید، با Cron یک‌بار این دو فرمان را اجرا کنید (و بعد Cron را حذف کنید):
+
+```
+php artisan migrate --force && php artisan decotak:rebuild-journal
+```
+
+`decotak:rebuild-journal` برای دریافتی‌ها و هزینه‌های قبلی سند می‌زند و تکراری نمی‌سازد (اجرای دوباره بی‌خطر است).

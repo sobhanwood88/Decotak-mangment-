@@ -58,6 +58,7 @@ class PanelAccessTest extends TestCase
             '/product-categories' => [$a, $f, $s], '/sms-logs' => [$a, $f, $s],
             '/production' => [$a, $f, $p, $q, $w, $h], '/stock' => [$a, $f, $p, $w], '/materials' => [$a, $f, $p, $w], '/stock-movements' => [$a, $f, $p, $w],
             '/expenses' => [$a, $f], '/ledger-entries' => [$a, $f], '/accounting-report' => [$a, $f],
+            '/accounts' => [$a, $f], '/journal-entries' => [$a, $f], '/cheques' => [$a, $f], '/books' => [$a, $f],
             '/users' => [$a], '/activity-logs' => [$a],
         ];
     }
