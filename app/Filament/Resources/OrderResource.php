@@ -9,6 +9,7 @@ use App\Enums\Priority;
 use App\Enums\Role;
 use App\Filament\Resources\OrderResource\Pages;
 use App\Filament\Resources\OrderResource\RelationManagers\PaymentsRelationManager;
+use App\Filament\Resources\OrderResource\RelationManagers\StatusLogsRelationManager;
 use App\Filament\Support\GuardedResource;
 use App\Filament\Support\JalaliInput;
 use App\Filament\Support\OrderActions;
@@ -79,7 +80,7 @@ class OrderResource extends GuardedResource
 
     public static function getRelations(): array
     {
-        return [PaymentsRelationManager::class];
+        return [PaymentsRelationManager::class, StatusLogsRelationManager::class];
     }
 
     public static function form(Schema $schema): Schema
@@ -88,6 +89,14 @@ class OrderResource extends GuardedResource
 
         return $schema->components([
             Hidden::make('lock_version')->hiddenOn('create'),
+            Section::make('زمان‌ها')->columns(3)->hiddenOn('create')->schema([
+                TextInput::make('created_view')->label('ثبت سفارش')->disabled()->dehydrated(false)
+                    ->afterStateHydrated(fn (TextInput $c, ?Model $record) => $c->state($record ? Jalali::digits(Jalali::dateTime($record->created_at)) : null)),
+                TextInput::make('updated_view')->label('آخرین تغییر')->disabled()->dehydrated(false)
+                    ->afterStateHydrated(fn (TextInput $c, ?Model $record) => $c->state($record ? Jalali::digits(Jalali::dateTime($record->updated_at)) : null)),
+                TextInput::make('stage_view')->label('مرحله‌ی فعلی')->disabled()->dehydrated(false)
+                    ->afterStateHydrated(fn (TextInput $c, ?Model $record) => $c->state($record?->status->getLabel())),
+            ]),
             Section::make('مشخصات سفارش')->columns(2)->schema([
                 TextInput::make('number')->label('شماره فاکتور')->required()->maxLength(40)->unique(ignoreRecord: true)
                     ->default(fn () => Order::nextNumber())->helperText('خودکار پر می‌شود؛ می‌توانید شماره‌ی دستی بنویسید.'),
@@ -158,6 +167,7 @@ class OrderResource extends GuardedResource
 
         return $table->columns([
             TextColumn::make('number')->label('فاکتور')->searchable()->copyable()->weight('bold'),
+            TextColumn::make('created_at')->label('ثبت (تاریخ و ساعت)')->formatStateUsing(fn ($s) => Jalali::digits(Jalali::dateTime($s)))->sortable(),
             TextColumn::make('source')->label('منبع')->badge(),
             TextColumn::make('customer.name')->label('مشتری')->searchable(),
             TextColumn::make('status')->label('مرحله')->badge(),
@@ -169,6 +179,7 @@ class OrderResource extends GuardedResource
             TextColumn::make('paid_sum')->label('دریافتی')->formatStateUsing(fn ($s) => Toman::fmt((int) $s))->toggleable(),
             TextColumn::make('balance')->label('مانده')->state(fn (Order $r) => $r->total - (int) $r->paid_sum)
                 ->formatStateUsing(fn ($s) => Toman::fmt($s))->color(fn ($state) => $state > 0 ? 'warning' : 'success'),
+            TextColumn::make('updated_at')->label('آخرین تغییر')->formatStateUsing(fn ($s) => Jalali::digits(Jalali::dateTime($s)))->sortable()->toggleable(),
             TextColumn::make('salesUser.name')->label('فروشنده')->visible(fn () => (bool) User::current()?->isManager())->toggleable(),
         ])->filters([
             SelectFilter::make('status')->label('مرحله')->options($statuses),
@@ -177,6 +188,8 @@ class OrderResource extends GuardedResource
         ])->recordActions([
             EditAction::make(),
             OrderActions::advance(),
+            OrderActions::approveQuality(),
+            OrderActions::rejectQuality(),
             OrderActions::manualSms(),
         ])->defaultSort('id', 'desc');
     }

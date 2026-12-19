@@ -55,11 +55,17 @@ class OrderActions
     public static function advance(): Action
     {
         return Action::make('advance')
-            ->label(fn (Order $record) => 'انتقال به «' . ($record->status->next()?->getLabel() ?? '') . '»')
+            ->label(fn (Order $record) => match ($record->status) {
+                OrderStatus::Registered => 'تأیید سفارش و شروع روند',
+                OrderStatus::Warehouse => 'تأیید آماده تحویل (ارسال)',
+                OrderStatus::Shipping => 'تأیید تحویل به مشتری',
+                default => 'مرحله بعد: ' . ($record->status->next()?->getLabel() ?? ''),
+            })
             ->icon('heroicon-o-arrow-left-circle')
             ->color('primary')
             ->visible(fn (Order $record) => ($u = User::current()) && $record->status !== OrderStatus::QualityControl && OrderWorkflow::canAdvance($record, $u))
             ->requiresConfirmation()
+            ->after(fn ($livewire) => method_exists($livewire, 'refreshAfterAction') ? $livewire->refreshAfterAction() : null)
             ->action(fn (Order $record) => self::run(
                 fn () => OrderWorkflow::advance($record, User::current(), $record->status),
                 'سفارش ' . $record->number . ' به مرحله‌ی بعد رفت',
@@ -75,6 +81,7 @@ class OrderActions
             ->visible(fn (Order $record) => $record->status === OrderStatus::QualityControl && self::qcRole())
             ->requiresConfirmation()
             ->modalDescription('با تأیید کیفی، سفارش وارد بسته‌بندی می‌شود و پیامک به مشتری ارسال می‌شود.')
+            ->after(fn ($livewire) => method_exists($livewire, 'refreshAfterAction') ? $livewire->refreshAfterAction() : null)
             ->action(fn (Order $record) => self::run(
                 fn () => OrderWorkflow::approveQuality($record, User::current(), $record->status),
                 'کنترل کیفیت تأیید شد',
@@ -89,6 +96,7 @@ class OrderActions
             ->color('danger')
             ->visible(fn (Order $record) => $record->status === OrderStatus::QualityControl && self::qcRole())
             ->schema([Textarea::make('reason')->label('دلیل رد')->required()->maxLength(300)])
+            ->after(fn ($livewire) => method_exists($livewire, 'refreshAfterAction') ? $livewire->refreshAfterAction() : null)
             ->action(fn (Order $record, array $data) => self::run(
                 fn () => OrderWorkflow::rejectQuality($record, User::current(), $data['reason'], $record->status),
                 'سفارش برای بازکاری به تولید برگشت',

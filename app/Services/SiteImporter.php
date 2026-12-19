@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Enums\OrderSource;
+use App\Enums\OrderStatus;
 use App\Enums\PayMethod;
 use App\Enums\PaymentStatus;
 use App\Models\Customer;
 use App\Models\Material;
+use App\Models\OrderStatusLog;
 use App\Models\Post;
 use App\Models\SiteSetting;
 use App\Models\Order;
@@ -31,7 +33,7 @@ class SiteImporter
     ];
 
     /** $update: داده‌ی موجود را با سایت هم‌خوان می‌کند (مشخصات محصول، سفارش‌ها، پرداخت‌ها) */
-    public function __construct(private bool $dryRun = false, private bool $update = false)
+    public function __construct(private bool $dryRun = false, private bool $update = false, private bool $live = false)
     {
     }
 
@@ -51,9 +53,16 @@ class SiteImporter
         return null;
     }
 
+    /** مشخصات محصول/مقاله/تنظیمات فقط در انتقال دستی با --update از سایت بازنویسی می‌شود؛ همگام‌سازی خودکار ویرایش‌های پنل را پاک نمی‌کند */
+    private function refreshCatalog(): bool
+    {
+        return $this->update && ! $this->live;
+    }
+
     public function run(array $db): array
     {
-        NotifyService::silently(fn () => DB::transaction(function () use ($db) {
+        // live (همگام‌سازی خودکار): سفارش‌های تازه‌ی سایت اعلان می‌دهند؛ انتقال اولیه/دستی ساکت است
+        $run = fn () => DB::transaction(function () use ($db) {
             $cats = $this->categories((array) ($db['CT'] ?? []));
             $products = $this->products((array) ($db['PR'] ?? []), $cats);
             $this->bundles((array) ($db['BU'] ?? []), $products);
@@ -65,7 +74,8 @@ class SiteImporter
             if ($this->dryRun) {
                 DB::rollBack();
             }
-        }));
+        });
+        $this->live ? $run() : NotifyService::silently($run);
 
         return $this->report;
     }
@@ -128,7 +138,7 @@ class SiteImporter
             }
             $product = Product::where('website_ref', $ref)->first();
             if ($product) {
-                if ($this->update) {
+                if ($this->refreshCatalog()) {
                     $product->fill($this->productFields($p, $catId))->save();
                     $product->wasChanged() && $this->report['updated']++;
                 } else {
@@ -182,7 +192,7 @@ class SiteImporter
             ];
             $m = Product::where('website_ref', $ref)->first();
             if ($m) {
-                $this->update ? ($m->fill($fields)->save() && $m->wasChanged() && $this->report['updated']++) : $this->report['skipped']++;
+                $this->refreshCatalog() ? ($m->fill($fields)->save() && $m->wasChanged() && $this->report['updated']++) : $this->report['skipped']++;
 
                 continue;
             }
@@ -211,7 +221,7 @@ class SiteImporter
             ];
             $m = Post::where('website_ref', $ref)->first();
             if ($m) {
-                $this->update ? ($m->fill($fields)->save() && $m->wasChanged() && $this->report['updated']++) : $this->report['skipped']++;
+                $this->refreshCatalog() ? ($m->fill($fields)->save() && $m->wasChanged() && $this->report['updated']++) : $this->report['skipped']++;
 
                 continue;
             }
@@ -231,7 +241,7 @@ class SiteImporter
             $val = is_scalar($v) || $v === null ? (string) $v : json_encode($v, JSON_UNESCAPED_UNICODE);
             $m = SiteSetting::where('key', $k)->first();
             if ($m) {
-                $this->update && $m->value !== $val ? ($m->update(['value' => $val]) && $this->report['updated']++) : $this->report['skipped']++;
+                $this->refreshCatalog() && $m->value !== $val ? ($m->update(['value' => $val]) && $this->report['updated']++) : $this->report['skipped']++;
 
                 continue;
             }
@@ -342,7 +352,14 @@ class SiteImporter
                 'website_ref' => $ref,
             ]);
             $order->forceFill(['created_at' => $at, 'updated_at' => $at]);
+            // سفارش قدیمی (بیش از یک روز) هیچ‌وقت اعلان «سفارش جدید» نمی‌دهد
+            $prevSilent = NotifyService::$silent;
+            NotifyService::$silent = $prevSilent || $at->lt(now()->subDay());
+            if ($order->status->value >= OrderStatus::Warehouse->value) {
+                $order->stock_deducted_at = $at;       // سایت موجودی را در همان مرحله کم کرده است
+            }
             $order->save();
+            $this->history($order, $o, $at);
 
             $this->items($order, $o, $products);
 
@@ -360,7 +377,35 @@ class SiteImporter
                     $this->report['payments']++;
                 }
             }
+            NotifyService::$silent = $prevSilent;
             $this->report['orders']++;
+        }
+    }
+
+    /** تاریخچه‌ی متنی سایت (h) ← ردیف‌های زمان‌دار؛ زمانِ هر خط از انتهای خودش خوانده می‌شود */
+    private function history(Order $order, array $o, Carbon $fallback): void
+    {
+        foreach ((array) ($o['h'] ?? []) as $i => $line) {
+            $line = trim((string) $line);
+            if ($line === '' || ($i === 0 && str_starts_with($line, 'ثبت سفارش'))) {
+                continue;
+            }
+            OrderStatusLog::record($order, null, null, mb_substr($line, 0, 480), $this->lineTime($line) ?? $fallback, null);
+        }
+    }
+
+    /** «تأیید · ۱۴۰۵/۹/۲۰، ۱۲:۴۰:۱۰» (خروجی toLocaleString('fa-IR') مرورگر) */
+    private function lineTime(string $line): ?Carbon
+    {
+        $l = \App\Support\Jalali::latin($line);
+        if (! preg_match('#(\d{4})/(\d{1,2})/(\d{1,2}).*?(\d{1,2}):(\d{2})(?::(\d{2}))?#u', $l, $m)) {
+            return null;
+        }
+        [$gy, $gm, $gd] = \App\Support\Jalali::toGregorian((int) $m[1], (int) $m[2], (int) $m[3]);
+        try {
+            return Carbon::create($gy, $gm, $gd, (int) $m[4], (int) $m[5], (int) ($m[6] ?? 0), config('app.timezone'));
+        } catch (\Throwable) {
+            return null;
         }
     }
 
@@ -412,6 +457,15 @@ class SiteImporter
     private function repairOrder(Order $order, array $o, array $products): void
     {
         $changed = false;
+        $at = $this->date($o['ts'] ?? null);
+        if ($at && abs($order->created_at->diffInSeconds($at)) > 60) {
+            $order->forceFill(['created_at' => $at])->saveQuietly();      // زمان ثبت واقعی مشتری
+            $changed = true;
+        }
+        if (! empty($o['h']) && ! $order->statusLogs()->whereNull('to_status')->exists()) {
+            $this->history($order, $o, $at ?? $order->created_at);
+            $changed = true;
+        }
         $sum = (int) $order->items()->selectRaw('COALESCE(SUM(qty * unit_price), 0) as s')->value('s');
         if ($sum !== (int) $order->subtotal) {
             $order->items()->delete();
@@ -420,6 +474,7 @@ class SiteImporter
         }
         $st = max(0, min(7, (int) ($o['st'] ?? 0)));
         if ($st > $order->status->value) {
+            OrderStatusLog::record($order, $order->status->value, $st, 'همگام‌سازی از سایت');
             $order->forceFill(['status' => $st])->saveQuietly();
             $changed = true;
         }

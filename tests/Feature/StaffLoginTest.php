@@ -117,4 +117,20 @@ class StaffLoginTest extends TestCase
         $this->assertFalse(OtpService::verify($u, $this->lastCode()), 'بعد از سقف تلاش، حتی کد درست هم پذیرفته نمی‌شود');
         Cache::flush();
     }
+
+    public function test_reset_password_command_restores_access_and_admin_phones_split(): void
+    {
+        $u = User::create(['name' => 'مدیر', 'email' => 'info@decotak.test', 'password' => 'old-pass-12345', 'role' => Role::Admin, 'active' => false]);
+        $this->artisan('decotak:reset-password', ['identifier' => 'info@decotak.test', 'password' => 'Test-Pass-98765', '--phone' => '09120000001'])->assertSuccessful();
+        $u->refresh();
+        $this->assertTrue($u->active);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('Test-Pass-98765', $u->password));
+        $this->assertNotNull($u->phone_verified_at);
+        $this->assertSame($u->id, User::findForLogin('۰۹۱۳۲۰۳۶۳۱۱')->id);
+        $this->artisan('decotak:users')->assertSuccessful();
+
+        config(['decotak.admin_phone' => '09120000001_09120000002', 'decotak.sms.events.order_new' => 'سفارش #CODE#']);
+        \App\Services\SmsService::toAdmin('order_new', 'DT-1');
+        $this->assertSame(2, \App\Models\SmsLog::count());
+    }
 }

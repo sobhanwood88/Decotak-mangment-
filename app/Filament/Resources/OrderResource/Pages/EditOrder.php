@@ -5,6 +5,7 @@ namespace App\Filament\Resources\OrderResource\Pages;
 use App\Enums\Role;
 use App\Filament\Concerns\LocksOnEdit;
 use App\Filament\Resources\OrderResource;
+use App\Filament\Support\OrderActions;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
@@ -17,7 +18,14 @@ class EditOrder extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [DeleteAction::make()];
+        return [
+            OrderActions::advance(),
+            OrderActions::approveQuality(),
+            OrderActions::rejectQuality(),
+            OrderActions::setTracking(),
+            OrderActions::manualSms(),
+            DeleteAction::make(),
+        ];
     }
 
     /** فروشنده حتی با دستکاری درخواست نمی‌تواند ارجاع و رهگیری را عوض کند */
@@ -28,6 +36,13 @@ class EditOrder extends EditRecord
         }
 
         return $data;
+    }
+
+    /** بعد از هر دکمه‌ی روند (انتقال مرحله و ...) صفحه با داده‌ی تازه پر می‌شود تا زمان‌ها و دکمه‌ها به‌روز باشند */
+    public function refreshAfterAction(): void
+    {
+        $this->record->refresh();
+        $this->fillForm();
     }
 
     protected function afterSave(): void

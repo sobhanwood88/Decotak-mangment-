@@ -21,12 +21,20 @@ class Order extends Model
 
     protected $guarded = ['lock_version'];
 
+    /** توضیح اختیاری که هنگام ثبت تغییر مرحله در تاریخچه می‌نشیند (مثلاً دلیل رد کیفی) */
+    public ?string $statusNote = null;
+
     protected static function booted(): void
     {
-        static::created(fn (self $o) => \App\Services\NotifyService::orderCreated($o));
+        static::created(function (self $o) {
+            OrderStatusLog::record($o, null, $o->status->value, 'ثبت سفارش', $o->created_at);
+            \App\Services\NotifyService::orderCreated($o);
+        });
         static::updated(function (self $o) {
             if ($o->wasChanged('status')) {
+                OrderStatusLog::record($o, $o->getOriginal('status') instanceof OrderStatus ? $o->getOriginal('status')->value : (int) $o->getOriginal('status'), $o->status->value, $o->statusNote);
                 \App\Services\NotifyService::orderStatusChanged($o);
+                \App\Services\SiteWriteback::orderStatus($o);
             }
             if ($o->wasChanged(['total', 'discount'])) {
                 \App\Services\NotifyService::orderAmountChanged($o);
@@ -44,12 +52,18 @@ class Order extends Model
             'flagged' => 'boolean',
             'due_on' => 'date',
             'qc_approved_at' => 'datetime',
+            'stock_deducted_at' => 'datetime',
         ];
     }
 
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function statusLogs(): HasMany
+    {
+        return $this->hasMany(OrderStatusLog::class)->orderBy('created_at')->orderBy('id');
     }
 
     public function items(): HasMany

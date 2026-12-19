@@ -31,5 +31,8 @@ return [
     // اتصال سایت (فاز اتصال امن): کلید مشترک برای امضای درخواست‌ها
     'site_api_secret' => env('SITE_API_SECRET'),
     // مسیر db.json سایت روی همان هاست؛ فقط برای فرمان واردکردن، فقط خواندنی
+    // نوشتن مرحله‌ی سفارش از پنل به db.json سایت (پیش‌فرض خاموش؛ فقط با اجازه‌ی صریح مالک روشن شود)
+    'site_writeback' => (bool) env('SITE_WRITEBACK', false),
+
     'site_db_path' => env('SITE_DB_PATH'),
 ];

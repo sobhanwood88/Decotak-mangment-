@@ -47,11 +47,29 @@ class OrderWorkflow
     }
 
     /** آیا این کاربر می‌تواند این سفارش را یک مرحله جلو ببرد؟ */
+    /**
+     * مرحله‌هایی که هر نقش می‌تواند از آن‌ها سفارش را یک گام جلو ببرد؛ عین مجوزهای پنل قدیمی سایت:
+     * مدیر کل همه، مدیر فروش فقط «تأیید» (۰) و «تحویل» (۶)، مدیر تولید ۱ تا ۵ (گذر از کنترل کیفیت با «تأیید کیفی»).
+     *
+     * @return list<int>
+     */
+    public static function fromSteps(User $u): array
+    {
+        return match ($u->role) {
+            Role::Admin, Role::Factory => [0, 1, 2, 3, 4, 5, 6],
+            Role::Sales => [0, 6],
+            Role::Production => [1, 2, 3, 4, 5],
+            Role::Warehouse => [4],
+            Role::Shipping => [5, 6],
+            default => [],
+        };
+    }
+
     public static function canAdvance(Order $o, User $u): bool
     {
         $next = $o->status->next();
 
-        return $next !== null && self::canTouch($o, $u) && $next->value <= self::ceiling($u);
+        return $next !== null && self::canTouch($o, $u) && in_array($o->status->value, self::fromSteps($u), true);
     }
 
     public static function advance(Order $order, User $user, ?OrderStatus $expected = null): Order
@@ -107,6 +125,27 @@ class OrderWorkflow
         return $order;
     }
 
+    /**
+     * مثل سایت: با ورود به انبار، موجودی هر محصول سفارش کم می‌شود (هیچ‌وقت منفی نمی‌شود) و فقط یک‌بار انجام می‌شود.
+     */
+    private static function deductStock(Order $o): void
+    {
+        if ($o->stock_deducted_at) {
+            return;
+        }
+        foreach ($o->items()->whereNotNull('product_id')->get() as $item) {
+            $product = \App\Models\Product::find($item->product_id);
+            if (! $product || $product->kind === 'bundle') {
+                continue;
+            }
+            $qty = min((float) $product->stock, (float) $item->qty);
+            if ($qty > 0) {
+                StockService::move($product, 'out', $qty, 'sale', $o, 'کسر خودکار با ورود سفارش به انبار');
+            }
+        }
+        $o->forceFill(['stock_deducted_at' => now()])->saveQuietly();
+    }
+
     /** انتقال امن: تراکنش + قفل ردیف + جلوگیری از ثبت دوباره (اگر مرحله در این فاصله عوض شده باشد) */
     private static function transition(Order $order, User $user, ?OrderStatus $expected, callable $decide, ?string $summary = null): Order
     {
@@ -118,8 +157,12 @@ class OrderWorkflow
             $from = $o->status;
             $to = $decide($o);
             $o->status = $to;
+            $o->statusNote = $summary;
             $o->lock_version = $o->lock_version + 1;
             $o->save();
+            if ($to === OrderStatus::Warehouse) {
+                self::deductStock($o);
+            }
             ActivityLog::record('custom', $o, ['status' => $from->value], ['status' => $to->value], $summary ?? ($from->getLabel() . ' ← ' . $to->getLabel()));
             if ($to === OrderStatus::Delivered && $o->customer) {
                 $o->customer->increment('lifetime_spent', $o->total);

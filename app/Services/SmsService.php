@@ -83,13 +83,19 @@ class SmsService
 
     public static function toAdmin(string $event, string $code, ?Order $order = null): ?SmsLog
     {
-        $phone = config('decotak.admin_phone');
         $tpl = config("decotak.sms.events.$event");
-        if (! $phone || ! $tpl) {
+        // چند شماره با ویرگول، خط تیره‌ی زیر، فاصله یا | جدا می‌شود
+        $phones = collect(preg_split('/[,_;|\s]+/', (string) config('decotak.admin_phone')))
+            ->map(fn ($p) => self::normalize($p))->filter()->unique()->values();
+        if ($phones->isEmpty() || ! $tpl) {
             return null;
         }
+        $log = null;
+        foreach ($phones as $phone) {
+            $log = self::send($phone, str_replace('#CODE#', $code, $tpl), $event, $order);
+        }
 
-        return self::send($phone, str_replace('#CODE#', $code, $tpl), $event, $order);
+        return $log;
     }
 
     private static function values(?Order $order): array
