@@ -18,6 +18,7 @@ class Product extends Model
     {
         return [
             'components' => 'array',
+            'site_extra' => 'array',
             'active' => 'boolean',
             'show_on_site' => 'boolean',
             'stock' => 'decimal:2',

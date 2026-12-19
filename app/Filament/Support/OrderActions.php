@@ -37,6 +37,21 @@ class OrderActions
         return (bool) User::current()?->isRole(Role::Admin, Role::Factory, Role::Production, Role::Qc);
     }
 
+    /** مدیر تولید سفارشِ بدون مسئول را برمی‌دارد؛ از آن به بعد فقط خودش (و مدیران) روی آن کار می‌کنند */
+    public static function claim(): Action
+    {
+        return Action::make('claim')
+            ->label('برداشتن سفارش')
+            ->icon('heroicon-o-hand-raised')
+            ->color('success')
+            ->visible(fn (Order $record) => ($u = User::current()) && $u->isRole(Role::Production) && $record->production_user_id === null)
+            ->requiresConfirmation()
+            ->action(function (Order $record) {
+                $n = Order::whereKey($record->id)->whereNull('production_user_id')->update(['production_user_id' => User::current()->id]);
+                Notification::make()->title($n ? 'سفارش به شما سپرده شد' : 'این سفارش را همکار دیگری برداشته است')->{$n ? 'success' : 'warning'}()->send();
+            });
+    }
+
     public static function advance(): Action
     {
         return Action::make('advance')

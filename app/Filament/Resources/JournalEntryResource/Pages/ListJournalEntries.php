@@ -27,7 +27,7 @@ class ListJournalEntries extends ListRecords
                 ->modalWidth('4xl')
                 ->modalDescription('جمع بدهکار باید با جمع بستانکار برابر باشد. سند قطعی ویرایش و حذف نمی‌شود؛ اصلاح با سند اصلاحی است.')
                 ->schema([
-                    JalaliInput::make('entry_date')->label('تاریخ سند')->required()->default(fn () => \App\Support\Jalali::date(today(), false)),
+                    JalaliInput::make('entry_date')->label('تاریخ سند')->required()->default(fn () => today()->toDateString()),
                     TextInput::make('description')->label('شرح سند')->required()->maxLength(250),
                     Repeater::make('lines')->label('ردیف‌ها')->minItems(2)->defaultItems(2)->addActionLabel('افزودن ردیف')->schema([
                         Select::make('account')->label('حساب')->required()->searchable()

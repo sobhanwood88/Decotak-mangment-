@@ -40,7 +40,7 @@ class OrderWorkflow
         return match ($u->role) {
             Role::Admin, Role::Factory => true,
             Role::Sales => $o->sales_user_id === $u->id,
-            Role::Production => $o->production_user_id === $u->id,
+            Role::Production => $o->production_user_id === $u->id,  // سفارش بدون مسئول را ابتدا «برمی‌دارد» (claim)
             Role::Qc, Role::Warehouse, Role::Shipping => $o->status->value >= $u->role->stageWindow()[0] && $o->status->value <= $u->role->stageWindow()[1],
             default => false,
         };
